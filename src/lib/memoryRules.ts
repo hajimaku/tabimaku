@@ -61,16 +61,6 @@ export function suggestFromPhoto(
   return { next: { ...state, time }, suggestedTime: true, mismatchDate: null };
 }
 
-/** 閲覧用リサイズ後のサイズ。縦横比を保ち、小さい写真は拡大しない。 */
-export function resizeTarget(width: number, height: number, maxLong = 1600): { width: number; height: number; resized: boolean } {
-  const long = Math.max(width, height);
-  if (!(long > maxLong)) return { width, height, resized: false };
-  const scale = maxLong / long;
-  return width >= height
-    ? { width: maxLong, height: Math.max(1, Math.round(height * scale)), resized: true }
-    : { width: Math.max(1, Math.round(width * scale)), height: maxLong, resized: true };
-}
-
 /** 代表写真: 指定がなければ先頭 */
 export function coverIndex(photos: readonly { isCover: boolean }[]): number {
   const i = photos.findIndex((p) => p.isCover);

@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { extractTakenAt } from '../lib/exif';
 import { newId } from '../lib/id';
-import { acceptPhotos, resizeTarget } from '../lib/memoryRules';
+import { acceptPhotos } from '../lib/memoryRules';
 import type { Photo } from '../lib/types';
 import { photoFile } from './storage';
 
@@ -61,14 +61,16 @@ export async function pickAndImportPhotos(source: PickSource, currentCount: numb
   return { photos, rejected, failed, canceled: false };
 }
 
-async function renderTo(uri: string, w: number, h: number, longEdge: number, quality: number, fileName: string) {
-  const target = resizeTarget(w, h, longEdge);
-  const ctx = ImageManipulator.manipulate(uri);
-  if (target.resized) {
-    // 片方の辺だけ指定すると縦横比が保たれる
-    if (w >= h) ctx.resize({ width: target.width });
-    else ctx.resize({ height: target.height });
-  }
+/**
+ * 長辺 longEdge 以内に縮小して JPEG で保存する。
+ * 読み込み時の maxWidth/maxHeight 指定により、iOS では
+ *  - EXIF の向きを画素に反映（縦横比・向きを保持）
+ *  - 収まっている画像は拡大しない
+ *  - 元の大きな画像をメモリに丸ごと展開しない
+ * が行われる。
+ */
+async function renderTo(uri: string, longEdge: number, quality: number, fileName: string) {
+  const ctx = ImageManipulator.manipulate(uri, { maxWidth: longEdge, maxHeight: longEdge });
   const ref = await ctx.renderAsync();
   const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: quality });
   const dest = photoFile(fileName);
@@ -84,8 +86,8 @@ async function importAsset(asset: ImagePicker.ImagePickerAsset): Promise<DraftPh
   const fileName = `${id}.jpg`;
   const thumbFileName = `${id}_t.jpg`;
   // 2) 閲覧用（長辺1600px）とサムネイル（一覧用）を作成してアプリ領域へ保存
-  const view = await renderTo(asset.uri, asset.width, asset.height, VIEW_LONG_EDGE, VIEW_QUALITY, fileName);
-  await renderTo(photoFile(fileName).uri, view.width, view.height, THUMB_LONG_EDGE, THUMB_QUALITY, thumbFileName);
+  const view = await renderTo(asset.uri, VIEW_LONG_EDGE, VIEW_QUALITY, fileName);
+  await renderTo(photoFile(fileName).uri, THUMB_LONG_EDGE, THUMB_QUALITY, thumbFileName);
   return {
     id,
     fileName,

@@ -1,7 +1,7 @@
 import { addDays, dateRange, diffDays, formatDateJa, pickerDateToDate, pickerDateToTime, wallClockToPickerDate } from '../src/lib/dates';
 import { buildDayList, countOutOfRange, validateTripDates } from '../src/lib/days';
 import { extractTakenAt, parseExifDateTime } from '../src/lib/exif';
-import { acceptPhotos, canSaveMemory, displayTitle, resizeTarget, suggestFromPhoto } from '../src/lib/memoryRules';
+import { acceptPhotos, canSaveMemory, displayTitle, suggestFromPhoto } from '../src/lib/memoryRules';
 import { formatMoney, formatTotals, mergeTotals, minorToInput, parseAmount, sumExpenses } from '../src/lib/money';
 import { compareChrono, moveItem, nextManualOrder, sortMemories } from '../src/lib/ordering';
 
@@ -74,12 +74,6 @@ describe('撮影日時', () => {
     expect(pickerDateToTime(d)).toBe('23:50');
   });
 
-  test('写真のリサイズ寸法: 縦横比を保ち、小さい写真は拡大しない', () => {
-    expect(resizeTarget(4032, 3024)).toEqual({ width: 1600, height: 1200, resized: true });
-    expect(resizeTarget(3024, 4032)).toEqual({ width: 1200, height: 1600, resized: true });
-    expect(resizeTarget(800, 600)).toEqual({ width: 800, height: 600, resized: false });
-    expect(resizeTarget(1600, 900).resized).toBe(false);
-  });
 });
 
 describe('通貨と集計', () => {

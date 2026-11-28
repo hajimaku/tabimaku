@@ -66,6 +66,12 @@ async function writeCurrentDataTo(file: File): Promise<Manifest> {
 
 /** 全データをバックアップファイルに書き出し、共有シート（「ファイルに保存」など）を開く */
 export async function exportBackup(): Promise<{ manifest: Manifest; file: File }> {
+  // 以前に書き出した一時ファイルは容量を取るので消しておく（共有済みのものは保存先に残っている）
+  for (const item of Paths.cache.list()) {
+    if (item instanceof File && /^tabimaku-backup-.*\.zip$/.test(item.name)) {
+      try { item.delete(); } catch { /* noop */ }
+    }
+  }
   const file = new File(Paths.cache, `tabimaku-backup-${stamp()}.zip`);
   const manifest = await writeCurrentDataTo(file);
   await shareFile(file);
