@@ -1,13 +1,18 @@
 {
   "expo": {
-    "name": "tabi",
-    "slug": "tabi",
+    "name": "たびまく帳",
+    "slug": "tabimaku",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.example.tabimaku",
+      "infoPlist": {
+        "NSCameraUsageDescription": "思い出に添える写真を撮影するために使います",
+        "NSPhotoLibraryUsageDescription": "思い出に写真を添付するために使います"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,6 +25,20 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-image",
+      "expo-sharing",
+      "@react-native-community/datetimepicker"
+    ],
+    "scheme": "tabimaku",
+    "splash": {
+      "backgroundColor": "#F4EDE0"
+    },
+    "experiments": {
+      "typedRoutes": false
     }
   }
 }
