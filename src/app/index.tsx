@@ -45,7 +45,7 @@ export default function TripListScreen() {
               </Text>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: space.s, alignItems: 'flex-end' }}>
                 <Text style={styles.faint}>思い出 {item.memoryCount}件</Text>
-                <Totals totals={item.totals} style={{ fontSize: 14 }} />
+                <Totals totals={item.totals} compact style={{ fontSize: 14, flexShrink: 1, textAlign: 'right', marginLeft: space.s }} />
               </View>
             </View>
           </Card>

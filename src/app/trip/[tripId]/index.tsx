@@ -61,10 +61,8 @@ export default function TripDetailScreen() {
               ) : (
                 <Text style={styles.faint}>{item.memoryCount ? '' : 'まだ記録がありません'}</Text>
               )}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: space.xs }}>
-                <Text style={styles.faint}>{item.memoryCount ? `思い出 ${item.memoryCount}件` : ''}</Text>
-                <Totals totals={item.totals} style={{ fontSize: 14 }} />
-              </View>
+              {item.memoryCount ? <Text style={[styles.faint, { marginTop: space.xs }]}>{`思い出 ${item.memoryCount}件`}</Text> : null}
+              <Totals totals={item.totals} compact style={{ fontSize: 14, marginTop: 2 }} />
             </View>
             {item.coverThumb ? (
               <PhotoView fileName={item.coverThumb} style={{ width: 56, height: 56, borderRadius: radius.s, marginLeft: space.m }} />

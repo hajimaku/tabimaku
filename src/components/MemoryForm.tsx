@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputInstance, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputInstance, useWindowDimensions, View } from 'react-native';
 import { deleteMemory, lastCurrencyOfTrip, saveMemory } from '../db/repo';
 import { DateStr, formatDateJa, formatDateShort, splitLocalDateTime, TimeStr } from '../lib/dates';
 import { formatOffset } from '../lib/exif';
@@ -45,6 +45,10 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
   const [mismatch, setMismatch] = useState<{ date: DateStr; time: TimeStr } | null>(null);
   const [editingPhoto, setEditingPhoto] = useState<string | null>(null);
   const noteRef = useRef<TextInputInstance>(null);
+  // 写真3枚＋追加ボタンが1行に収まる大きさ（左右余白16×2、間隔8×3）
+  const { width: screenW } = useWindowDimensions();
+  const tile = Math.min(110, Math.floor((screenW - space.l * 2 - space.s * 3) / 4));
+  const tileStyle = { width: tile, height: tile, borderRadius: radius.m };
   const saved = useRef(false);
   const photosRef = useRef(photos);
   useEffect(() => {
@@ -239,8 +243,8 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
         <Label>{`写真（${photos.length}/${MAX_PHOTOS}）`}</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginBottom: space.s }}>
           {photos.map((p) => (
-            <Pressable key={p.id} onPress={() => photoMenu(p)} style={{ width: 100 }}>
-              <PhotoView fileName={p.thumbFileName} style={[f.thumb, p.isCover && { borderColor: colors.accent, borderWidth: 2 }]} />
+            <Pressable key={p.id} onPress={() => photoMenu(p)} style={{ width: tile }}>
+              <PhotoView fileName={p.thumbFileName} style={[tileStyle, p.isCover && { borderColor: colors.accent, borderWidth: 2 }]} />
               {p.isCover ? <Text style={f.cover}>代表</Text> : null}
               <Text style={[styles.faint, { marginTop: 2 }, !p.takenLocal && { color: colors.danger }]} numberOfLines={2}>
                 {p.takenLocal
@@ -250,13 +254,13 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
             </Pressable>
           ))}
           {importing ? (
-            <View style={[f.thumb, f.addBox]}><ActivityIndicator color={colors.accent} /></View>
+            <View style={[tileStyle, f.addBox]}><ActivityIndicator color={colors.accent} /></View>
           ) : photos.length < MAX_PHOTOS ? (
             <>
-              <Pressable style={[f.thumb, f.addBox]} onPress={() => addPhotos('library')} accessibilityLabel="写真を選ぶ">
+              <Pressable style={[tileStyle, f.addBox]} onPress={() => addPhotos('library')} accessibilityLabel="写真を選ぶ">
                 <Text style={f.addText}>＋{'\n'}写真</Text>
               </Pressable>
-              <Pressable style={[f.thumb, f.addBox]} onPress={() => addPhotos('camera')} accessibilityLabel="撮影する">
+              <Pressable style={[tileStyle, f.addBox]} onPress={() => addPhotos('camera')} accessibilityLabel="撮影する">
                 <Text style={f.addText}>📷{'\n'}撮影</Text>
               </Pressable>
             </>
@@ -340,7 +344,7 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
                 onChangeText={(v) => updateExpense(e.id, { label: v })}
                 placeholder="内容（例：コーヒー）"
                 placeholderTextColor={colors.inkFaint}
-                style={[styles.input, { flex: 1.4 } as object]}
+                style={[styles.input, { flex: 1, minWidth: 0 }]}
               />
               <TextInput
                 value={e.amountText}
@@ -348,7 +352,7 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
                 placeholder="金額"
                 placeholderTextColor={colors.inkFaint}
                 keyboardType="decimal-pad"
-                style={[styles.input, { flex: 1, textAlign: 'right' } as object, expenseErrors[i] ? { borderColor: colors.danger } : null]}
+                style={[styles.input, { width: 116, textAlign: 'right' }, expenseErrors[i] ? { borderColor: colors.danger } : null]}
               />
             </View>
             {expenseErrors[i] ? <Text style={styles.error}>{expenseErrors[i]}</Text> : null}
@@ -397,7 +401,6 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
 }
 
 const f = StyleSheet.create({
-  thumb: { width: 100, height: 100, borderRadius: radius.m },
   addBox: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.inkFaint, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
   addText: { textAlign: 'center', color: colors.inkSoft, fontWeight: '600', lineHeight: 20 },
   cover: { position: 'absolute', top: 6, left: 6, backgroundColor: colors.accent, color: colors.white, fontSize: 11, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },

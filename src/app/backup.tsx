@@ -8,6 +8,12 @@ import {
   exportBackup, inspectBackup, listSafetyBackups, pickBackupFile, restoreBackup, shareFile,
 } from '../services/backup';
 
+/** before-restore-20250701-101500.zip → 2025/07/01 10:15 */
+function safetyLabel(name: string): string {
+  const m = /(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(name);
+  return m ? `${m[1]}/${m[2]}/${m[3]} ${m[4]}:${m[5]} の復元前データ` : name;
+}
+
 function describe(c: { trips: number; memories: number; photos: number }) {
   return `旅行 ${c.trips}件・思い出 ${c.memories}件・写真 ${c.photos}枚`;
 }
@@ -116,7 +122,7 @@ export default function BackupScreen() {
         {safety.length === 0 ? <Text style={styles.faint}>まだありません</Text> : null}
         {safety.map((f) => (
           <Card key={f.uri} style={{ marginBottom: space.m }}>
-            <Text style={styles.body}>{f.name}</Text>
+            <Text style={styles.body}>{safetyLabel(f.name)}</Text>
             <View style={{ flexDirection: 'row', gap: space.s, marginTop: space.s }}>
               <Button small kind="secondary" label="共有・保存" onPress={() => shareFile(f).catch((e) => Alert.alert(String(e)))} style={{ flex: 1 }} />
               <Button small kind="secondary" label="このデータに戻す" disabled={!!busy} onPress={() => startRestore(f)} style={{ flex: 1 }} />

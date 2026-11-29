@@ -82,6 +82,12 @@ export function formatDateJa(d: DateStr, withYear = true): string {
   return withYear ? `${m[1]}年${body}` : body;
 }
 
+/** 例: 2025/6/3（火） — 入力欄など幅の狭い場所用 */
+export function formatDateCompact(d: DateStr): string {
+  const m = DATE_RE.exec(d);
+  return m ? `${m[1]}/${+m[2]}/${+m[3]}（${weekdayJa(d)}）` : d;
+}
+
 /** 例: 6/3 */
 export function formatDateShort(d: DateStr): string {
   const m = DATE_RE.exec(d);

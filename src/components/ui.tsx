@@ -90,13 +90,17 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
   );
 }
 
-export function Totals({ totals, emptyText, style }: { totals: CurrencyTotals; emptyText?: string; style?: StyleProp<TextStyle> }) {
+export function Totals({ totals, emptyText, style, compact }: {
+  totals: CurrencyTotals; emptyText?: string; style?: StyleProp<TextStyle>; compact?: boolean;
+}) {
   const text = formatTotals(totals);
   if (!text && !totals.unenteredCount) return emptyText ? <Text style={[styles.totalEmpty, style]}>{emptyText}</Text> : null;
   return (
     <Text style={[styles.total, style]}>
       {text || '—'}
-      {totals.unenteredCount > 0 ? <Text style={styles.totalNote}>{`（金額未入力 ${totals.unenteredCount}件）`}</Text> : null}
+      {totals.unenteredCount > 0 ? (
+        <Text style={styles.totalNote}>{compact ? `（未入力${totals.unenteredCount}）` : `（金額未入力 ${totals.unenteredCount}件）`}</Text>
+      ) : null}
     </Text>
   );
 }

@@ -2,7 +2,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  DateStr, formatDateJa, pickerDateToDate, pickerDateToTime, PICKER_TIME_ZONE, TimeStr, wallClockToPickerDate,
+  DateStr, formatDateCompact, pickerDateToDate, pickerDateToTime, PICKER_TIME_ZONE, TimeStr, wallClockToPickerDate,
 } from '../lib/dates';
 import { colors, font, radius, space } from './theme';
 import { Button, Label } from './ui';
@@ -18,7 +18,7 @@ export function DateTimeField(props: Props) {
     props.mode === 'date' ? wallClockToPickerDate(props.value, null) : wallClockToPickerDate(props.baseDate, props.value ?? '12:00');
   const [temp, setTemp] = useState<Date>(initial);
 
-  const text = props.mode === 'date' ? formatDateJa(props.value) : props.value ?? '時刻なし';
+  const text = props.mode === 'date' ? formatDateCompact(props.value) : props.value ?? '時刻なし';
   const empty = props.mode === 'time' && props.value === null;
 
   return (
