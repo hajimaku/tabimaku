@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputInstance, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputInstance, useWindowDimensions, View } from 'react-native';
 import { deleteMemory, lastCurrencyOfTrip, saveMemory } from '../db/repo';
 import { DateStr, formatDateJa, formatDateShort, splitLocalDateTime, TimeStr } from '../lib/dates';
 import { formatOffset } from '../lib/exif';
@@ -111,7 +111,8 @@ export function MemoryForm({ trip, memory, initialDate, quick }: Props) {
     if (quickDone.current) return;
     quickDone.current = true;
     // モーダルの表示アニメーション中にピッカーを開くと iOS で失敗することがあるので少し待つ
-    if (quick === 'camera' || quick === 'library') setTimeout(() => addPhotos(quick), 550);
+    // Web ではファイル選択はタップの中でしか開けないため、自動では開かない
+    if ((quick === 'camera' || quick === 'library') && Platform.OS !== 'web') setTimeout(() => addPhotos(quick), 550);
     else if (quick === 'memo') setTimeout(() => noteRef.current?.focus(), 350);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -5,7 +5,7 @@ import { Alert, ScrollView, Text, View } from 'react-native';
 import { colors, space } from '../components/theme';
 import { Button, Card, Divider, Screen, styles } from '../components/ui';
 import {
-  exportBackup, inspectBackup, listSafetyBackups, pickBackupFile, restoreBackup, shareFile,
+  exportBackup, inspectBackup, listSafetyBackupsAsync, pickBackupFile, restoreBackup, shareFile,
 } from '../services/backup';
 
 /** before-restore-20250701-101500.zip → 2025/07/01 10:15 */
@@ -23,7 +23,9 @@ export default function BackupScreen() {
   const [status, setStatus] = useState<string | null>(null);
   const [safety, setSafety] = useState<File[]>([]);
 
-  useFocusEffect(useCallback(() => setSafety(listSafetyBackups()), []));
+  useFocusEffect(useCallback(() => {
+    listSafetyBackupsAsync().then(setSafety).catch(() => {});
+  }, []));
 
   const doExport = async () => {
     setBusy('export');
@@ -61,7 +63,7 @@ export default function BackupScreen() {
               setStatus('復元しています…（アプリを閉じないでください）');
               try {
                 await restoreBackup(file);
-                setSafety(listSafetyBackups());
+                listSafetyBackupsAsync().then(setSafety).catch(() => {});
                 setStatus('復元しました。置き換え前のデータは下の「退避データ」に保存されています。');
                 Alert.alert('復元しました', undefined, [{ text: 'OK', onPress: () => router.dismissTo('/') }]);
               } catch (e) {

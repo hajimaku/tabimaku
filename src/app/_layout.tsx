@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AlertHost } from '../components/AlertHost';
 import { colors, font } from '../components/theme';
 import { setIdGenerator } from '../lib/id';
 import { cleanupInterruptedRestore } from '../services/backup';
@@ -60,6 +61,7 @@ export default function RootLayout() {
         <Stack.Screen name="memory/new" options={{ title: '思い出を追加', presentation: 'modal' }} />
         <Stack.Screen name="memory/[memoryId]/edit" options={{ title: '思い出を編集', presentation: 'modal' }} />
       </Stack>
+      <AlertHost />
     </SafeAreaProvider>
   );
 }

@@ -199,6 +199,10 @@ function revertPhotos(oldName: string) {
   old.rename(PHOTO_DIR_NAME);
 }
 
+export async function listSafetyBackupsAsync(): Promise<File[]> {
+  return listSafetyBackups();
+}
+
 export function listSafetyBackups(): File[] {
   const dir = new Directory(Paths.document, SAFETY_DIR);
   if (!dir.exists) return [];
