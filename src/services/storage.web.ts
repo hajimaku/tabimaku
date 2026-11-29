@@ -1,19 +1,34 @@
 /**
  * Web版の保存層。
- *  - 記録: ブラウザ内の SQLite（sql.js）で動かし、変更のたびに claude.ai の db へ
- *    「スナップショット（全データのJSON）」として保存する。起動時はそこから読み戻す。
- *  - 写真: claude.ai の assets にアップロードし、ファイル名 "a_<assetId>.jpg" で参照する。
+ *  - 記録: ブラウザ内の SQLite（sql.js）で動かす。変更のたびに
+ *      1) この端末（IndexedDB）へすぐ一時保存し、
+ *      2) 電波があれば claude.ai の db へ「スナップショット（全データのJSON）」として保存する。
+ *    電波がない間は 1) だけ行い、戻ったら自動で 2) を行う。
+ *  - 写真: claude.ai の assets にアップロードし "a_<assetId>.jpg" で参照する。
+ *    アップロードできないときは端末に置いて "l_<id>.jpg" とし、電波が戻ったらアップロードして付け替える。
  * 共通のリポジトリ層（src/db/repo.ts）はネイティブ版と同じものを使う。
  */
 import { exportAll, replaceAll, type AllData } from '../db/repo';
 import { migrate, type Db } from '../db/schema';
+import { newId } from '../lib/id';
 import { getCapability, type Assets, type CloudDb, type User } from './claudeRuntime';
+import { localDelete, localGet, localKeys, localSet } from './localStore';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const initSqlJs = require('sql.js/dist/sql-asm.js');
 
 export const PHOTO_DIR_NAME = 'photos';
 const CHUNK = 150_000; // 1ドキュメント 256KiB 上限に余裕を持たせる
+const NET_TIMEOUT = 15_000;
+
+function withTimeout<T>(p: Promise<T>, ms = NET_TIMEOUT): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('通信がタイムアウトしました')), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 // ---------- 写真 ----------
 
@@ -22,7 +37,6 @@ export function assetIdOf(fileName: string): string | null {
   return m ? m[1] : null;
 }
 
-/** 一時的に手元にある写真（アップロード直後・プレビュー用） */
 const localUrls = new Map<string, string>();
 export function registerLocalPhoto(fileName: string, url: string) {
   localUrls.set(fileName, url);
@@ -35,13 +49,61 @@ export function photoUri(fileName: string): string {
   return id ? `/_blob/${id}` : '';
 }
 
-export async function uploadPhoto(blob: Blob): Promise<string> {
+type StoredPhoto = { type: string; buf: ArrayBuffer };
+const PHOTO_KEY = 'photo:';
+
+async function uploadNow(blob: Blob): Promise<string> {
   const assets = await getCapability<Assets>('assets');
   if (!assets) throw new Error('写真の保存先が使えません（このページの編集権限が必要です）');
-  const r = await assets.upload(blob);
-  const name = `a_${r.id}.jpg`;
+  const r = await withTimeout(assets.upload(blob), 60_000);
+  return `a_${r.id}.jpg`;
+}
+
+/** 写真を保存してファイル名を返す。電波がなければ端末に置き、あとでアップロードする */
+export async function uploadPhoto(blob: Blob): Promise<string> {
+  if (!isOffline()) {
+    try {
+      const name = await uploadNow(blob);
+      registerLocalPhoto(name, URL.createObjectURL(blob));
+      return name;
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('編集権限')) throw e;
+      // 通信できない → 端末に置く
+    }
+  }
+  const name = `l_${newId().replace(/[^A-Za-z0-9]/g, '')}.jpg`;
+  const ok = await localSet(PHOTO_KEY + name, { type: blob.type || 'image/jpeg', buf: await blob.arrayBuffer() } satisfies StoredPhoto);
+  if (!ok) throw new Error('電波がなく、端末にも写真を保存できませんでした');
   registerLocalPhoto(name, URL.createObjectURL(blob));
+  pendingPhotoCount++;
   return name;
+}
+
+let pendingPhotoCount = 0;
+
+async function loadPendingPhotos() {
+  const keys = await localKeys(PHOTO_KEY);
+  pendingPhotoCount = keys.length;
+  for (const k of keys) {
+    const p = await localGet<StoredPhoto>(k);
+    if (p) registerLocalPhoto(k.slice(PHOTO_KEY.length), URL.createObjectURL(new Blob([p.buf], { type: p.type })));
+  }
+}
+
+/** 端末に置いた写真をアップロードし、記録の参照を付け替える */
+async function syncPendingPhotos(db: Db) {
+  for (const k of await localKeys(PHOTO_KEY)) {
+    const oldName = k.slice(PHOTO_KEY.length);
+    const p = await localGet<StoredPhoto>(k);
+    if (!p) continue;
+    const blob = new Blob([p.buf], { type: p.type });
+    const newName = await uploadNow(blob);
+    registerLocalPhoto(newName, localUrls.get(oldName) ?? URL.createObjectURL(blob));
+    await db.runAsync('UPDATE photos SET file_name = ? WHERE file_name = ?', [newName, oldName]);
+    await db.runAsync('UPDATE photos SET thumb_file_name = ? WHERE thumb_file_name = ?', [newName, oldName]);
+    await localDelete(k);
+    pendingPhotoCount = Math.max(0, pendingPhotoCount - 1);
+  }
 }
 
 export async function readPhotoBytes(fileName: string): Promise<Uint8Array> {
@@ -79,7 +141,7 @@ const chunkPath = (base: string, v: number, i: number) => `${base}/snap_v${v}_${
 
 export async function readMeta(): Promise<Meta | null> {
   const { db, base } = await cloudStore();
-  const s = await db.doc(metaPath(base)).get();
+  const s = await withTimeout(db.doc(metaPath(base)).get());
   return s.exists ? (s.data() as Meta) : null;
 }
 
@@ -87,27 +149,27 @@ export async function readSnapshot(version: number, chunks: number): Promise<All
   const { db, base } = await cloudStore();
   let json = '';
   for (let i = 0; i < chunks; i++) {
-    const s = await db.doc(chunkPath(base, version, i)).get();
+    const s = await withTimeout(db.doc(chunkPath(base, version, i)).get());
     if (!s.exists) throw new Error('保存データの一部が見つかりません');
     json += String(s.data()?.text ?? '');
   }
   return JSON.parse(json) as AllData;
 }
 
-async function writeSnapshot(data: AllData, opts: { keepCurrentAsSafety?: boolean } = {}) {
+async function writeSnapshot(data: AllData, opts: { keepCurrentAsSafety?: boolean } = {}): Promise<number> {
   const { db, base } = await cloudStore();
   const prev = await readMeta();
   const json = JSON.stringify(data);
   const version = (prev?.version ?? 0) + 1;
   const chunks = Math.max(1, Math.ceil(json.length / CHUNK));
   for (let i = 0; i < chunks; i++) {
-    await db.doc(chunkPath(base, version, i)).set({ text: json.slice(i * CHUNK, (i + 1) * CHUNK) });
+    await withTimeout(db.doc(chunkPath(base, version, i)).set({ text: json.slice(i * CHUNK, (i + 1) * CHUNK) }));
   }
   const safety = opts.keepCurrentAsSafety && prev
     ? { version: prev.version, chunks: prev.chunks, savedAt: prev.savedAt }
     : prev?.safety;
   const meta: Meta = { version, chunks, savedAt: new Date().toISOString(), ...(safety ? { safety } : {}) };
-  await db.doc(metaPath(base)).set(meta as unknown as Record<string, unknown>);
+  await withTimeout(db.doc(metaPath(base)).set(meta as unknown as Record<string, unknown>));
   // 古い版を消す（退避中の版は残す）
   if (prev && prev.version !== safety?.version) {
     for (let i = 0; i < prev.chunks; i++) await db.doc(chunkPath(base, prev.version, i)).delete().catch(() => {});
@@ -115,6 +177,40 @@ async function writeSnapshot(data: AllData, opts: { keepCurrentAsSafety?: boolea
   if (prev?.safety && prev.safety.version !== safety?.version && prev.safety.version !== prev.version) {
     for (let i = 0; i < prev.safety.chunks; i++) await db.doc(chunkPath(base, prev.safety.version, i)).delete().catch(() => {});
   }
+  return version;
+}
+
+// ---------- 端末内の一時保存 ----------
+
+const SNAP_KEY = 'snapshot';
+type LocalSnap = { json: string; dirty: boolean; savedAt: string };
+
+async function saveLocal(dirtyFlag: boolean) {
+  if (!local) return;
+  const json = JSON.stringify(await exportAll(local));
+  await localSet(SNAP_KEY, { json, dirty: dirtyFlag, savedAt: new Date().toISOString() } satisfies LocalSnap);
+}
+
+// ---------- 保存状態 ----------
+
+export type SaveState = {
+  status: 'saved' | 'pending' | 'saving' | 'offline';
+  /** まだアップロードしていない写真の枚数 */
+  pendingPhotos: number;
+  message?: string;
+};
+let state: SaveState = { status: 'saved', pendingPhotos: 0 };
+const listeners = new Set<(s: SaveState) => void>();
+function setState(s: Omit<SaveState, 'pendingPhotos'>) {
+  state = { ...s, pendingPhotos: pendingPhotoCount };
+  listeners.forEach((l) => l(state));
+}
+export function onSaveState(fn: (s: SaveState) => void) {
+  listeners.add(fn);
+  fn(state);
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
 // ---------- ローカル SQLite と自動保存 ----------
@@ -123,57 +219,70 @@ let dbPromise: Promise<Db> | null = null;
 let local: Db | null = null;
 let dirty = false;
 let saving: Promise<void> | null = null;
-let timer: ReturnType<typeof setTimeout> | null = null;
-let saveError: string | null = null;
-const listeners = new Set<(s: SaveState) => void>();
-
-export type SaveState = { status: 'saved' | 'pending' | 'saving' | 'error'; message?: string };
-let state: SaveState = { status: 'saved' };
-function setState(s: SaveState) {
-  state = s;
-  listeners.forEach((l) => l(s));
-}
-export function onSaveState(fn: (s: SaveState) => void) {
-  listeners.add(fn);
-  fn(state);
-  return () => listeners.delete(fn);
-}
+let cloudTimer: ReturnType<typeof setTimeout> | null = null;
+let localTimer: ReturnType<typeof setTimeout> | null = null;
+let suppress = false; // 読み込み中は変更扱いにしない
 
 function markDirty() {
+  if (suppress) return;
   dirty = true;
   setState({ status: 'pending' });
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => void flush(), 600);
+  if (localTimer) clearTimeout(localTimer);
+  localTimer = setTimeout(() => void saveLocal(true), 200);
+  scheduleCloud(1500);
+}
+
+function scheduleCloud(ms: number) {
+  if (cloudTimer) clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => void flush(), ms);
 }
 
 export async function flush(opts: { keepCurrentAsSafety?: boolean } = {}): Promise<void> {
   if (saving) await saving;
-  if (!dirty && !opts.keepCurrentAsSafety) return;
   if (!local) return;
-  dirty = false;
+  if (!dirty && pendingPhotoCount === 0 && !opts.keepCurrentAsSafety) return;
+  if (isOffline() && !opts.keepCurrentAsSafety) {
+    setState({ status: 'offline', message: '電波がないため、この端末に一時保存しています' });
+    return;
+  }
   setState({ status: 'saving' });
   saving = (async () => {
     try {
+      suppress = true;
+      try {
+        await syncPendingPhotos(local!);
+      } finally {
+        suppress = false;
+      }
+      dirty = false;
       await writeSnapshot(await exportAll(local!), opts);
-      saveError = null;
+      if (!dirty) await saveLocal(false);
       setState(dirty ? { status: 'pending' } : { status: 'saved' });
+      if (dirty) scheduleCloud(1500);
     } catch (e) {
       dirty = true;
-      saveError = e instanceof Error ? e.message : String(e);
-      setState({ status: 'error', message: saveError });
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void flush(), 5000);
+      await saveLocal(true);
+      setState({ status: 'offline', message: '電波が戻ったら自動で保存します' });
+      scheduleCloud(10_000);
+      if (opts.keepCurrentAsSafety) throw e;
     }
   })();
-  await saving;
-  saving = null;
+  try {
+    await saving;
+  } finally {
+    saving = null;
+  }
 }
 
-if (typeof document !== 'undefined') {
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('online', () => void flush());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && dirty) void flush();
+    if (document.visibilityState === 'hidden' && dirty) void saveLocal(true);
+    if (document.visibilityState === 'visible' && (dirty || pendingPhotoCount)) void flush();
   });
 }
+
+type Stmt = { bind(p: unknown): void; step(): boolean; getAsObject(): unknown; free(): void };
 
 function wrap(d: { exec: (s: string) => void; run: (s: string, p: unknown) => void; prepare: (s: string) => Stmt }): Db {
   let depth = 0;
@@ -216,23 +325,46 @@ function wrap(d: { exec: (s: string) => void; run: (s: string, p: unknown) => vo
   };
   return db;
 }
-type Stmt = { bind(p: unknown): void; step(): boolean; getAsObject(): unknown; free(): void };
 
 export function getDb(): Promise<Db> {
   if (!dbPromise) {
     dbPromise = (async () => {
       const SQL = await initSqlJs();
-      const raw = new SQL.Database();
-      const db = wrap(raw);
-      await migrate(db);
-      const meta = await readMeta();
-      if (meta) {
-        const data = await readSnapshot(meta.version, meta.chunks);
-        await replaceAll(db, data);
+      const db = wrap(new SQL.Database());
+      suppress = true;
+      let needsUpload = false;
+      try {
+        await migrate(db);
+        await loadPendingPhotos();
+        const localSnap = await localGet<LocalSnap>(SNAP_KEY);
+        let data: AllData | null = null;
+        if (localSnap?.dirty) {
+          // 前回、電波がなくてアップロードできなかった記録がある → 端末の記録を優先
+          data = JSON.parse(localSnap.json) as AllData;
+          needsUpload = true;
+        } else {
+          try {
+            const meta = await readMeta();
+            if (meta) data = await readSnapshot(meta.version, meta.chunks);
+          } catch (e) {
+            if (!localSnap) throw e;
+            // 通信できない → 端末に残っている最新の記録で開く
+            data = JSON.parse(localSnap.json) as AllData;
+          }
+        }
+        if (data) await replaceAll(db, data);
+      } finally {
+        suppress = false;
       }
       local = db;
-      dirty = false;
-      setState({ status: 'saved' });
+      dirty = needsUpload;
+      if (needsUpload || pendingPhotoCount) {
+        setState({ status: 'pending' });
+        scheduleCloud(500);
+      } else {
+        setState({ status: 'saved' });
+        void saveLocal(false);
+      }
       return db;
     })();
     dbPromise.catch(() => {

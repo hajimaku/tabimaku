@@ -75,3 +75,10 @@ export async function cleanupOrphanPhotos(): Promise<number> {
   }
   return removed;
 }
+
+/** 保存状態（Web版のみ意味を持つ。iOS は端末内に即時保存されるため常に保存済み） */
+export type SaveState = { status: 'saved' | 'pending' | 'saving' | 'offline'; pendingPhotos: number; message?: string };
+export function onSaveState(fn: (s: SaveState) => void): () => void {
+  fn({ status: 'saved', pendingPhotos: 0 });
+  return () => {};
+}
