@@ -1,0 +1,16 @@
+{
+  "name": "たびまく帳",
+  "short_name": "たびまく帳",
+  "description": "旅行ごとに日別の思い出（写真・メモ・支出）を記録して振り返る旅日記",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4EDE0",
+  "theme_color": "#F4EDE0",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
