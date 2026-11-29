@@ -19,7 +19,7 @@ export default function MemoryDetailScreen() {
     const ov = m ? await getTripOverview(db, m.tripId) : null;
     return m && ov ? { m, ov } : null;
   }, memoryId);
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewer, setViewer] = useState<number | null>(null);
   const [moving, setMoving] = useState(false);
@@ -31,6 +31,8 @@ export default function MemoryDetailScreen() {
   const dayNo = ov.days.find((d) => d.date === m.date)?.dayNumber ?? null;
   const ci = coverIndex(m.photos);
   const ordered = m.photos.length ? [m.photos[ci], ...m.photos.filter((_, i) => i !== ci)] : [];
+  // 写真の中で一番縦長のものに合わせる（横長だけなら余白が出ない）
+  const pagerHeight = Math.min(width * 1.1, Math.max(...ordered.map((p) => (width * p.height) / Math.max(1, p.width)), 0));
 
   return (
     <Screen>
@@ -54,7 +56,8 @@ export default function MemoryDetailScreen() {
             keyExtractor={(p) => p.id}
             renderItem={({ item, index }) => (
               <Pressable onPress={() => setViewer(index)}>
-                <PhotoView fileName={item.fileName} contentFit="cover" style={{ width, height: Math.min(width * 1.05, (width * item.height) / Math.max(1, item.width)) }} />
+                {/* 縦長の写真も切らずに全体を見せる（高さは画面幅の1.1倍まで） */}
+                <PhotoView fileName={item.fileName} contentFit="contain" style={{ width, height: pagerHeight, backgroundColor: colors.paperDeep }} />
               </Pressable>
             )}
           />
@@ -122,8 +125,8 @@ export default function MemoryDetailScreen() {
             getItemLayout={(_d, i) => ({ length: width, offset: width * i, index: i })}
             keyExtractor={(p) => p.id}
             renderItem={({ item }) => (
-              <View style={{ width, flex: 1, justifyContent: 'center' }}>
-                <PhotoView fileName={item.fileName} contentFit="contain" style={{ width, height: '100%' }} />
+              <View style={{ width, height: windowHeight, justifyContent: 'center' }}>
+                <PhotoView fileName={item.fileName} contentFit="contain" style={{ width, height: windowHeight, backgroundColor: 'transparent' }} />
               </View>
             )}
           />
